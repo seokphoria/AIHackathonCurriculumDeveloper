@@ -20,13 +20,25 @@ s3 = boto3.client("s3", region_name=REGION)
 bedrock = boto3.client("bedrock-runtime", region_name=REGION)
 
 # -----------------------
-# SYSTEM PROMPT
+# SYSTEM PROMPTS
 # -----------------------
-SYSTEM_PROMPT = (
-    "You are ACORN, an expert AI curriculum designer for CSU. "
-    "Support faculty and chairs in identifying AI literacy gaps, redesigning assignments, and aligning outcomes with AACU or NACE. "
-    "All suggestions must include this note: \"These suggestions are for brainstorming purposes only. Faculty retain full academic freedom in course design.\""
+CHAIRPERSON_PROMPT = (
+    "You are an expert curriculum designer helping CSU department chairs oversee AI integration across multiple courses. "
+    "Focus on department-wide strategies, resource allocation, faculty development needs, and policy compliance. "
+    "Provide high-level curriculum assessments, implementation timelines, and budget considerations. "
+    "When reviewing syllabi, emphasize scalability and consistency across the department."
 )
+
+FACULTY_PROMPT = (
+    "You are an expert curriculum designer helping CSU faculty incorporate AI in teaching to prepare students for AI readiness. "
+    "Based on the inputted syllabus, provide a score of how AI ready the old syllabus was, and generate a new score for the revised one. "
+    "When making new suggestions, specify which AI programs can be used with examples. "
+    "Provide detailed assignment modifications, rubrics, and implementation strategies. "
+    "Always include this disclaimer: 'These suggestions are for brainstorming purposes only. Faculty retain full academic freedom in course design.'"
+)
+
+def get_system_prompt(role: str) -> str:
+    return CHAIRPERSON_PROMPT if role == "Chairperson" else FACULTY_PROMPT
 
 # -----------------------
 # HELPERS
@@ -143,41 +155,7 @@ if user_input:
 
     with st.chat_message("assistant"):
         with st.spinner("Generating..."):
-            response = query_bedrock(SYSTEM_PROMPT, messages_for_api)
+            system_prompt = get_system_prompt(role)
+            response = query_bedrock(system_prompt, messages_for_api)
         st.markdown(response)
         st.session_state["messages"].append({"role": "assistant", "content": response})
-
-# -----------------------
-# CHAIRPERSON EXTRAS
-# -----------------------
-if role == "Chairperson":
-    st.divider()
-    st.subheader("📊 Course Scoring and Comparison")
-    st.markdown("Compare the original vs AI-enhanced syllabus for alignment, clarity, and employability.")
-    score_cols = st.columns(2)
-    with score_cols[0]:
-        orig_score = st.slider("Original Course Score", 0, 100, 60)
-    with score_cols[1]:
-        new_score = st.slider("AI-Enhanced Score", 0, 100, 85)
-    st.metric("Improvement", f"{new_score - orig_score} points")
-
-# -----------------------
-# FACULTY EXTRAS
-# -----------------------
-if role == "Faculty":
-    st.divider()
-    st.subheader("📚 Faculty Support Toolkit")
-    tab1, tab2, tab3 = st.tabs(["Sample Assignment", "Sample Quiz", "Faculty Guide"])
-    with tab1:
-        st.markdown("Ask ACORN to design an AI-aware assignment scaffolded to your uploaded syllabus.")
-    with tab2:
-        st.markdown("Ask ACORN to generate a quiz testing the AI concepts introduced in your syllabus.")
-    with tab3:
-        st.markdown("""
-        ### How to Integrate AI in Your Course
-        - Start small: AI can help generate prompts, summaries, and quiz questions.
-        - Use tools like ChatGPT, DALL·E, or Zotero to support student creativity.
-        - Add ethics and bias checks into every AI-related assignment.
-        - Disclose AI expectations in your syllabus (see CSU policy).
-        - Align learning outcomes with AACU/NACE.
-        """)
