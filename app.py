@@ -1,5 +1,4 @@
 # app.py
-
 import boto3
 import json
 import streamlit as st
@@ -18,7 +17,7 @@ bedrock = boto3.client("bedrock-runtime", region_name=REGION)
 
 # IMPORTANT: Prefix must be a KEY prefix, not an s3:// URL
 S3_BUCKET = "sdsu-popup-2025-aicurriculumdevelopmentpartner"
-S3_REFERENCE_PREFIX = "INPUTS/AI Hackathon Docs/INPUT 1 /"  # <-- key prefix only
+S3_REFERENCE_PREFIX = "INPUTS/AI Hackathon Docs/INPUT 1 /"  # key prefix only
 
 # -----------------------
 # SYSTEM PROMPT (top-level)
@@ -26,7 +25,9 @@ S3_REFERENCE_PREFIX = "INPUTS/AI Hackathon Docs/INPUT 1 /"  # <-- key prefix onl
 SYSTEM_PROMPT = (
     "You are an expert curriculum designer helping CSU faculty incorporate AI in teaching. "
     "When proposing assignment changes, include this note: "
-    "\"These suggestions are for brainstorming purposes only. Faculty retain full academic freedom in course design.\""
+    "\"These suggestions are for brainstorming purposes only. Faculty retain full academic freedom in course design.\" "
+    "Do NOT paste the full syllabus or CSU policy text in your replies unless the user explicitly asks for verbatim text. "
+    "Be concise and avoid restating the hidden context."
 )
 
 # -----------------------
@@ -61,7 +62,6 @@ def load_reference_docs_from_s3(bucket: str, prefix: str) -> str:
                     pieces.append(body.decode("utf-8", errors="ignore"))
 
                 elif key.endswith(".docx"):
-                    # write to in-memory buffer to avoid temp files on disk
                     buf = io.BytesIO(body)
                     text = docx2txt.process(buf)
                     pieces.append(text)
@@ -82,15 +82,12 @@ def extract_text_from_file(uploaded_file) -> str:
         return "\n".join(pages)
 
     elif uploaded_file.type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-        # docx2txt can read file-like object
         return docx2txt.process(uploaded_file) or ""
 
     else:
-        # TXT or others
         try:
             return uploaded_file.read().decode("utf-8", errors="ignore")
         except Exception:
-            # some Streams can be re-read
             uploaded_file.seek(0)
             return uploaded_file.read().decode("utf-8", errors="ignore")
 
@@ -99,7 +96,7 @@ def query_bedrock(system_prompt: str, messages: list[dict], max_tokens: int = 20
     messages: list of {"role": "user"|"assistant", "content": str}
     Conforms to Anthropic Messages API over Bedrock:
       - Top-level `system` field (array of blocks)
-      - `messages[*].content` must be a list of blocks
+      - `messages[*].content` is a list of blocks
     """
     payload = {
         "anthropic_version": "bedrock-2023-05-31",
@@ -117,23 +114,21 @@ def query_bedrock(system_prompt: str, messages: list[dict], max_tokens: int = 20
     )
     result = json.loads(resp["body"].read())
 
-    # Typical shape: {"content":[{"type":"text","text":"..."}], ...}
     if "content" in result and result["content"]:
         for block in result["content"]:
             if block.get("type") == "text":
                 return block.get("text", "")
-    # Fallback
     return result.get("output_text") or json.dumps(result)
 
 # -----------------------
 # STREAMLIT APP
 # -----------------------
 st.set_page_config(page_title="AI Curriculum Reviewer Chat", layout="wide")
-st.title("📚 AI Curriculum Reviewer with CSU Policy Reference (Chat + Memory)")
+st.title("📚 AI Curriculum Reviewer (Chat + Memory)")
 
-# Initialize session state
+# State init
 if "messages" not in st.session_state:
-    st.session_state.messages = []  # list of {"role":"user"|"assistant","content": str}
+    st.session_state.messages = []  # {"role": "user"|"assistant", "content": str}
 if "course_text" not in st.session_state:
     st.session_state.course_text = ""
 if "ref_text" not in st.session_state:
@@ -167,10 +162,11 @@ with st.sidebar:
         st.success("✅ Course materials loaded")
 
     st.divider()
+    # Optional: show hidden context previews for debugging only
+    show_debug = st.toggle("Show context previews (debug)", value=False)
     if st.button("🗑️ Clear Chat"):
         st.session_state.messages = []
         st.success("Chat cleared.")
-
     if st.button("🔄 Reload CSU Reference"):
         with st.spinner("Reloading S3 reference..."):
             try:
@@ -180,24 +176,16 @@ with st.sidebar:
                 st.error(f"Reload failed: {e}")
 
 # -----------------------
-# Context Preview (read-only)
+# (Optional) Debug-only context previews — NOT part of chat
 # -----------------------
-with st.expander("📄 Combined Syllabus Preview (truncated)"):
-    st.text_area(
-        label="Course materials",
-        value=_clip(st.session_state.course_text, max_chars=3000),
-        height=200
-    )
-
-with st.expander("🏛️ CSU Policy Reference (truncated)"):
-    st.text_area(
-        label="CSU reference",
-        value=_clip(st.session_state.ref_text, max_chars=3000),
-        height=200
-    )
+if show_debug:
+    with st.expander("📄 Course materials (truncated, debug)"):
+        st.text_area("Course materials", value=_clip(st.session_state.course_text, max_chars=3000), height=200)
+    with st.expander("🏛️ CSU policy reference (truncated, debug)"):
+        st.text_area("CSU reference", value=_clip(st.session_state.ref_text, max_chars=3000), height=200)
 
 # -----------------------
-# Render prior conversation
+# Render prior conversation (chat only)
 # -----------------------
 for m in st.session_state.messages:
     with st.chat_message(m["role"]):
@@ -213,7 +201,7 @@ if user_query:
     st.chat_message("user").markdown(user_query)
     st.session_state.messages.append({"role": "user", "content": user_query})
 
-    # Build a single context message (as the FIRST message for the API)
+    # Hidden context (NOT shown in chat, only sent to the model)
     context_text = (
         "Context for this conversation.\n\n"
         "Combined course documents:\n"
@@ -223,12 +211,12 @@ if user_query:
     )
     context_message = {"role": "user", "content": context_text}
 
-    # Assemble messages for API: [context] + full running chat history
+    # Assemble messages for API: [hidden context] + visible running chat history
     messages_for_api = [context_message] + st.session_state.messages
 
     # Call the model
     with st.chat_message("assistant"):
-        with st.spinner("Analyzing with Claude..."):
+        with st.spinner("Analyzing..."):
             try:
                 answer = query_bedrock(SYSTEM_PROMPT, messages_for_api)
             except Exception as e:
