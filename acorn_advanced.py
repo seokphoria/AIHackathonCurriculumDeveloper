@@ -41,6 +41,25 @@ def get_system_prompt(role: str) -> str:
     return CHAIRPERSON_PROMPT if role == "Chairperson" else FACULTY_PROMPT
 
 # -----------------------
+# SUGGESTED PROMPTS
+# -----------------------
+FACULTY_SUGGESTIONS = [
+    "Create a faculty Preparation Document which can help the professor prepare for his class and learn about suggested AI enhancements",
+    "Based on the inputted syllabus, can you score this syllabus based on how AI ready it is?",
+    "Please try again and use the same format as the Matrix_Core_Fall18 (1).pdf",
+    "Can you create a new course to outcome matrix according to the new syllabus?",
+    "Can you make sure that the assignment satisfies either the NACE or AACU",
+    "Can you then create me a new assignment that I could give to my students?",
+    "Please help me redesign the syllabus to include AI",
+    "Can you create assignments that align this current course with its prerequisites and succeeding courses from beginner, intermediate, and advanced."
+]
+
+CHAIR_SUGGESTIONS = [
+    "Based on the inputted syllabus, can you score this syllabus based on how AI ready it is?",
+    "Generate 3 AI ready Variations of the DLO and PLO based on the new syllabus?"
+]
+
+#  -----------------------
 # HELPERS
 # -----------------------
 def _text_block(text: str) -> list:
@@ -107,6 +126,11 @@ with st.sidebar:
     if st.button("Clear Conversation"):
         st.session_state["messages"] = []
         st.session_state["course_text"] = ""
+        # Reset dropdown visibility on a fresh convo
+        st.session_state["show_suggestions"] = True
+        st.session_state.pop("selected_prompt", None)
+        st.session_state.pop("suggest_select", None)
+        st.session_state.pop("acorn_chat_input", None)
         st.success("Cleared.")
 
 # Load CSU references
@@ -122,24 +146,67 @@ if uploaded_files:
 if "messages" not in st.session_state:
     st.session_state["messages"] = []
 
-# Display uploaded data preview
-with st.expander("📄 Uploaded Syllabus Preview (truncated)"):
-    st.text_area("Uploaded Content", _clip(st.session_state.get("course_text", ""), 3000), height=200)
+# Suggestions visibility flag (default True on fresh run)
+st.session_state.setdefault("show_suggestions", True)
 
-with st.expander("🏛 CSU Policy Reference (truncated)"):
-    st.text_area("CSU Policies", _clip(st.session_state.get("ref_text", ""), 3000), height=200)
+# ⭐ If the user already submitted via st.chat_input (key below), hide dropdown
+# BEFORE rendering it this run (handles typed-first-message case).
+if st.session_state.get("show_suggestions") and st.session_state.get("acorn_chat_input"):
+    st.session_state["show_suggestions"] = False
 
-# Chat messages
+# Chat messages (history)
 for msg in st.session_state["messages"]:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
+# -----------------------
+# Dropdown of suggestions (first turn only, hides on select or submit)
+# -----------------------
+selected_prompt = None
+is_first_turn = len(st.session_state["messages"]) == 0
+
+if is_first_turn and st.session_state["show_suggestions"]:
+    st.markdown("### 💡 Suggested prompts")
+    all_suggestions = CHAIR_SUGGESTIONS if role == "Chairperson" else FACULTY_SUGGESTIONS
+
+    # Add a placeholder so nothing is preselected
+    options = ["— Choose a suggestion —"] + all_suggestions
+    chosen = st.selectbox(
+        "Jump start with a ready-made prompt:",
+        options=options,
+        index=0,
+        key="suggest_select",
+        help="Select a suggestion to auto-fill and send",
+    )
+
+    # If they picked a real suggestion, immediately submit it and hide the dropdown
+    if chosen and chosen != options[0]:
+        st.session_state["selected_prompt"] = chosen
+        st.session_state["show_suggestions"] = False
+        st.rerun()
+
+# Pull any selected suggestion from state (set above)
+selected_prompt = st.session_state.pop("selected_prompt", None)
+
+# -----------------------
 # User input
-user_input = st.chat_input("Ask ACORN to create sample assignments, quizzes, rubrics, or score a course...")
-if user_input:
-    st.session_state["messages"].append({"role": "user", "content": user_input})
+# -----------------------
+user_input = st.chat_input(
+    "Ask ACORN to create sample assignments, quizzes, rubrics, or score a course...",
+    key="acorn_chat_input"
+)
+
+# If the user submits text, hide dropdown immediately (redundant but safe)
+if user_input and st.session_state.get("show_suggestions"):
+    st.session_state["show_suggestions"] = False
+
+# Handle dropdown selection or user-typed input
+prompt_to_process = selected_prompt or user_input
+
+if prompt_to_process:
+    st.session_state["messages"].append({"role": "user", "content": prompt_to_process})
     with st.chat_message("user"):
-        st.markdown(user_input)
+        st.markdown(prompt_to_process)
 
     context = (
         f"Context: You are working with a {role.lower()} interested in curriculum AI redesign.\n"
@@ -159,3 +226,5 @@ if user_input:
             response = query_bedrock(system_prompt, messages_for_api)
         st.markdown(response)
         st.session_state["messages"].append({"role": "assistant", "content": response})
+
+    st.rerun()
