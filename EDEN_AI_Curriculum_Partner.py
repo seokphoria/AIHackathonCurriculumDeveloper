@@ -428,7 +428,7 @@ with st.sidebar:
     st.selectbox("Course", ["Sociology", "Anthropology"], index=0, key="course_selector")
     role = st.radio("Who are you?", ["Chairperson", "Faculty"], index=1)
     framework = st.selectbox("Alignment Framework", ["AACU", "NACE", "Both", "Neither"], index=2)
-    #enforce_framework = st.checkbox("Enforce selected framework in outputs", value=True)
+    enforce_framework = st.checkbox("Enforce selected framework in outputs", value=True)
     uploaded_files = st.file_uploader("Upload Syllabus Files", type=["pdf", "docx", "txt"], accept_multiple_files=True)
 
     # Warn and disable generation if course selection doesn't match uploaded syllabus
