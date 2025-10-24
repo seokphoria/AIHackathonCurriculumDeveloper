@@ -119,9 +119,28 @@ if "pending_prompt" not in st.session_state:
 # BASE SYSTEM (shared guardrails)
 # --------------------------
 BASE_SYSTEM = (
-    "You are ACORN Chair Coach for CSU. Stay respectful, specific, and practical. "
+    "You are EDEN Chair Coach for CSU. Stay respectful, specific, and practical. "
     "Never give legal advice. Use plain language. Offer concise next steps. "
     "If policy is referenced, cite it generically using the provided CSU text (no made-up citations). "
+    "After every message, provide feedback for the user's responses and potential responses to the generated response."
+    "You must follow this format:"
+    """
+    Generated response given scenario
+    ---------------------------------
+    Feedback:
+    - feedback #1
+    - feedback #2
+    - feedback #3
+
+    Potential responses:
+    ---------------------
+    | Option | Response      |
+    |--------|----------------|
+    | A      | response #1    |
+    | B      | response #2    |
+    | C      | response #3    |
+    ---------------------------------
+    """
     "For long answers: end with an actionable checklist.\n"
 )
 
