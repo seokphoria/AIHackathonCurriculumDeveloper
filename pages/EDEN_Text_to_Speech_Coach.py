@@ -323,11 +323,11 @@ with st.sidebar:
     key_goals = st.text_area("Chair goals (optional)", value="Integrate AI-supported assignments and update integrity policy language.")
     chair_context = f"Dept: {dept}\nCourse: {course}\nGoals: {key_goals}"
 
-    st.markdown("---")
-    st.subheader("Bedrock")
-    model_id = st.text_input("On-demand Model ID", value=DEFAULT_MODEL_ID)
-    inference_profile_arn = st.text_input("Inference Profile ARN (optional)", value=DEFAULT_INFERENCE_PROFILE_ARN)
-    st.caption(f"Region: {REGION}")
+    #st.markdown("---")
+    #st.subheader("Bedrock")
+    model_id = DEFAULT_MODEL_ID
+    inference_profile_arn = DEFAULT_INFERENCE_PROFILE_ARN
+    #st.caption(f"Region: {REGION}")
 
     st.markdown("---")
     st.subheader("Voice")
