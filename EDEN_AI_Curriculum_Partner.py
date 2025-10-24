@@ -302,6 +302,7 @@ for k, v in {
     "faculty_doc_ready": False,
     "show_faculty_doc": False,
     "discipline_mismatch": False,
+    "is_generating": False,  # NEW: controls visibility of prompt starters during generation
 }.items():
     if k not in st.session_state:
         st.session_state[k] = v
@@ -373,30 +374,32 @@ for msg in st.session_state["messages"]:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-# Prompt starters UI (above chat input)
-starters_list = PROMPT_STARTERS.get(role, [])
-st.selectbox("Prompt starters", options=["— Select a starter —"] + starters_list, key="starter_select")
-if "starter_to_send" not in st.session_state:
-    st.session_state["starter_to_send"] = None
-c1, c2 = st.columns([1,1])
-with c1:
-    if st.button("Send starter"):
-        choice = st.session_state.get("starter_select")
-        if choice and choice != "— Select a starter —":
-            st.session_state["starter_to_send"] = choice
-with c2:
-    if st.button("Clear starter"):
+# -----------------------
+# Prompt starters UI — stays directly above chat input, but hides while generating
+# -----------------------
+if not st.session_state.get("is_generating", False):
+    starters_list = PROMPT_STARTERS.get(role, [])
+    st.selectbox("Prompt starters", options=["— Select a starter —"] + starters_list, key="starter_select")
+    if "starter_to_send" not in st.session_state:
         st.session_state["starter_to_send"] = None
-
-# Chat input
-user_input = st.chat_input("Ask EDEN to create sample assignments, quizzes, rubrics, or score a course...")
+    c1, c2 = st.columns([1,1])
+    with c1:
+        if st.button("Send starter"):
+            choice = st.session_state.get("starter_select")
+            if choice and choice != "— Select a starter —":
+                st.session_state["starter_to_send"] = choice
+    with c2:
+        if st.button("Clear starter"):
+            st.session_state["starter_to_send"] = None
+# -----------------------
+# Chat input (prompt starters render immediately above this when visible)
+user_input = st.chat_input("Ask ACORN to create sample assignments, quizzes, rubrics, or score a course...")
 incoming_text = user_input or st.session_state.pop("starter_to_send", None)
-
 if incoming_text:
+    st.session_state["is_generating"] = True  # hide prompt starters while generating
     st.session_state["messages"].append({"role": "user", "content": incoming_text})
     with st.chat_message("user"):
         st.markdown(incoming_text)
-
     context = (
         f"Context: You are working with a {role.lower()} interested in curriculum AI redesign.\n"
         f"Course: {st.session_state.get('course_selector', 'Sociology')}\n"
@@ -405,12 +408,10 @@ if incoming_text:
         f"Framework: {framework} (enforce={enforce_framework})\n"
         f"When making suggestions, explicitly map outcomes/assignments to the selected framework if enforce is true.\n"
     )
-
     messages_for_api = [
         {"role": "user", "content": context},
         *st.session_state["messages"],
     ]
-
     with st.chat_message("assistant"):
         with st.spinner("Generating..."):
             system_prompt = get_system_prompt(role)
@@ -426,7 +427,6 @@ if incoming_text:
                 response = ensure_disclaimer(response)
         st.markdown(response)
         st.session_state["messages"].append({"role": "assistant", "content": response})
-
     # Optional auto-generation via intent (still supported)
     if role == "Faculty" and wants_redesigned_syllabus(incoming_text) and not st.session_state.get("discipline_mismatch"):
         with st.spinner("Creating Faculty Preparation Document..."):
@@ -438,11 +438,13 @@ if incoming_text:
                 enforce=enforce_framework,
             )
         st.session_state["faculty_doc_ready"] = True
-        st.toast("📄 Faculty prep doc is ready — click 'Open' to view.")
-
+        st.toast(":page_facing_up: Faculty prep doc is ready — click 'Open' to view.")
+    # Show dropdown again immediately after responding
+    st.session_state["is_generating"] = False
+    st.rerun()
 # Gated doc view (only for Faculty role)
 if role == "Faculty" and st.session_state.get("show_faculty_doc") and st.session_state.get("faculty_doc"):
-    st.subheader("📄 Faculty Preparation Document (Redesigned Syllabus)")
+    st.subheader(":page_facing_up: Faculty Preparation Document (Redesigned Syllabus)")
     st.download_button(
         label="Download as Markdown",
         data=st.session_state["faculty_doc"].encode("utf-8"),

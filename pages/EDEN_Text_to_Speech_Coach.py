@@ -14,6 +14,7 @@ import time
 import random
 from datetime import datetime
 import streamlit as st
+from pathlib import Path
 
 # Optional boto3 imports (UI still renders without them)
 try:
@@ -39,7 +40,7 @@ DISCLAIMER = "These suggestions are for brainstorming purposes only. Faculty ret
 # PAGE
 # --------------------------
 st.set_page_config(page_title="EDEN — Chair Coach (Voice) — 3 Modes", layout="wide")
-st.title("ACORN — Chair Coach (Voice)")
+st.title("EDEN — Chair Coach (Voice)")
 
 st.markdown("""
 <style>
@@ -57,6 +58,8 @@ if "dialog" not in st.session_state:
     st.session_state["dialog"] = []
 if "policy_text" not in st.session_state:
     st.session_state["policy_text"] = "[References not loaded]"
+if "pending_prompt" not in st.session_state:
+    st.session_state["pending_prompt"] = None
 
 # --------------------------
 # BASE SYSTEM (shared guardrails)
@@ -245,7 +248,10 @@ def synthesize_polly(polly, text, voice_id="Joanna", engine="Neural", fmt="mp3",
 # --------------------------
 # SIDEBAR — Settings
 # --------------------------
+logo_path = Path(__file__).parent / "EDENlogo.png"
+
 with st.sidebar:
+    st.image(str(logo_path), use_container_width=True)
     st.subheader("Scenario")
     scenario_label = st.selectbox(
         "Choose a scenario",
@@ -402,12 +408,21 @@ def build_context_envelope(chair_context, scenario_label):
 # --------------------------
 st.markdown("---")
 
-prompt = st.chat_input("Type your message here… (your role depends on the scenario)")
+user_typed = st.chat_input("Type your message here… (your role depends on the scenario)")
 
-if prompt:
-    st.session_state["dialog"].append({"role": "user", "content": prompt})
+# Pull pending starter if present
+starter_clicked = st.session_state.get("pending_prompt")
+if starter_clicked:
+    # consume it so it doesn't fire again on every rerun
+    st.session_state["pending_prompt"] = None
+
+# Prefer typed text; fall back to starter click
+incoming = user_typed or starter_clicked
+
+if incoming:
+    st.session_state["dialog"].append({"role": "user", "content": incoming})
     with st.chat_message("user"):
-        st.markdown(prompt)
+        st.markdown(incoming)
 
     try:
         if not BOTO_OK:
@@ -479,6 +494,6 @@ else:  # SUPPORTIVE_PEER
 
 for i, s in enumerate(starters):
     with cols[i % 3]:
-        if st.button(f"“{s}”"):
-            st.session_state["dialog"].append({"role": "user", "content": s})
+        if st.button(f"“{s}”", key=f"starter_{i}"):
+            st.session_state["pending_prompt"] = s
             st.rerun()
