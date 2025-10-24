@@ -314,7 +314,7 @@ def build_faculty_doc(course_text: str, ref_text: str, framework: str, course_la
             + ("Strictly align outcomes, assignments, and rubrics to the selected framework (" + framework + ") with an explicit 'Framework Mapping' section." if enforce else "Include a concise mapping section to the selected framework.")
         )},
     ]
-    md = query_bedrock(FACULTY_DOC_PROMPT, messages_for_api, max_tokens=25000)
+    md = query_bedrock(FACULTY_DOC_PROMPT, messages_for_api, max_tokens=10000)
     # Add/strengthen mapping if missing
     if enforce and ("Framework Mapping" not in md and "AACU" not in md and "NACE" not in md):
         md += f"\n\n## Framework Mapping ({framework})\n- Course outcomes → framework competencies\n- Assignments → framework competencies\n- Rubrics → framework indicators\n"
@@ -427,8 +427,8 @@ with st.sidebar:
     st.image(str(logo_path), use_container_width=True)
     st.selectbox("Course", ["Sociology", "Anthropology"], index=0, key="course_selector")
     role = st.radio("Who are you?", ["Chairperson", "Faculty"], index=1)
-    framework = st.selectbox("Alignment Framework", ["AACU", "NACE", "Both"], index=2)
-    enforce_framework = st.checkbox("Enforce selected framework in outputs", value=True)
+    framework = st.selectbox("Alignment Framework", ["AACU", "NACE", "Both", "Neither"], index=2)
+    #enforce_framework = st.checkbox("Enforce selected framework in outputs", value=True)
     uploaded_files = st.file_uploader("Upload Syllabus Files", type=["pdf", "docx", "txt"], accept_multiple_files=True)
 
     # Warn and disable generation if course selection doesn't match uploaded syllabus
