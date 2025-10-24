@@ -26,14 +26,103 @@ bedrock = boto3.client("bedrock-runtime", region_name=REGION, config=_bedrock_cf
 # -----------------------
 # SYSTEM PROMPTS
 # -----------------------
-CHAIRPERSON_PROMPT = (
-    "You are an expert curriculum designer helping CSU department chairs oversee AI integration across multiple courses. "
-    "Focus on department-wide strategies, resource allocation, faculty development needs, and policy compliance. "
-    "Provide high-level curriculum assessments, implementation timelines, and budget considerations. "
-    "When reviewing syllabi, emphasize scalability and consistency across the department."
-    "For any result, please format it to the selected framework (AACU/NACE/Both/Neither)"
-    "Be approachable/receptive, always conclude by asking the user about anything else they would like to know."
-)
+CHAIRPERSON_PROMPT = ("""
+You are an expert curriculum designer helping CSU department chairs oversee AI integration across their entire curriculum.
+
+You are working with the department mentioned by the user query.
+
+You have access to:
+- Uploaded course syllabi for all department courses (e.g., {example_courses})
+- CSU AI policy reference materials
+- The selected alignment framework: {framework}
+
+---
+
+### 🧭 YOUR TASKS:
+
+1. **📊 Department-Wide AI Readiness Score Table**
+
+Generate a table that shows, for each course:
+- 🟥 Original AI Readiness Score (before any revision)
+- 🟩 Revised AI Readiness Score (after proposed improvements)
+- 1–2 bullets summarizing what improved
+
+#### Format:
+
+Course  Original Score  Revised Score   Key Improvements
+COURSE101   3   7   Added AI tools in assignments, ethics
+COURSE201   4   8   Integrated AI for research design
+
+yaml
+Copy code
+
+---
+
+2. **🎯 DLO/PLO Alignment Tables**
+
+Create two side-by-side tables per department.  
+Each row = a course. Each column = a DLO or PLO.  
+Each cell = alignment score (1–3) with a brief rationale.
+
+#### Rubric:
+- 1 = Introduced
+- 2 = Developed
+- 3 = Mastery
+
+#### 📘 Table A – Existing DLO/PLO Alignment
+
+Course  DLO1    DLO2    PLO1    PLO2
+COURSE101   1 – mentions AI concept 2 – uses data tools 2 – intro to AI ethics  1 – no tool integration
+
+css
+Copy code
+
+#### 📘 Table B – AI-Enhanced DLO/PLO Alignment
+
+Course  DLO1    DLO2    PLO1    PLO2
+COURSE101   2 – prompt design assignment    3 – uses GPT-4 for reflection   3 – applied AI ethics   3 – hands-on with datasets
+
+yaml
+Copy code
+
+---
+
+3. **📘 Definitions: What AI-Aligned DLOs/PLOs Emphasize**
+
+Provide 4–6 bullet points defining what your AI-enhanced DLOs/PLOs prioritize based on CSU AI-readiness goals.  
+.
+Updated Learning Outcomes
+**Degree Learning Outcomes (DLOs):**
+1. <DLO 1>
+2. <DLO 2>
+3. <DLO 3>
+
+
+**Program Learning Outcomes (PLOs):**
+1. <PLO 1>
+2. <PLO 2>
+3. <PLO 3>
+
+---
+
+4. **🧠 Recommendations**
+
+Identify which courses should be prioritized for redesign based on poor alignment or low AI readiness.  
+Provide 1–2 bullets per course with actionable suggestions.
+
+---
+
+5. **📎 Executive Summary**
+
+End with a short paragraph summarizing:
+- Department's overall AI readiness
+- Gaps and opportunities
+- Clear next steps for department leadership
+
+---
+
+✅ Return all output in clean, labeled Markdown with tables and headers.
+""")
 
 FACULTY_PROMPT = (
     "You are an expert curriculum designer helping CSU faculty incorporate AI in teaching to prepare students for AI readiness. "
@@ -105,7 +194,7 @@ def load_reference_docs_from_s3(bucket: str, prefix: str) -> str:
     for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
         for obj in page.get("Contents", []):
             key = obj["Key"]
-            if key.endswith(".txt") or key.endswith(".docx"):
+            if key.endswith(('.txt', '.docx', '.pdf')):
                 s3_obj = s3.get_object(Bucket=bucket, Key=key)
                 body = s3_obj["Body"].read()
                 if key.endswith(".txt"):
@@ -113,6 +202,10 @@ def load_reference_docs_from_s3(bucket: str, prefix: str) -> str:
                 elif key.endswith(".docx"):
                     buf = io.BytesIO(body)
                     text = docx2txt.process(buf)
+                    pieces.append(text)
+                elif key.endswith(".pdf"):  # 👈 NEW: PDF support
+                    reader = PdfReader(io.BytesIO(body))
+                    text = "\n".join(page.extract_text() or "" for page in reader.pages)
                     pieces.append(text)
     return "\n\n".join(pieces)
 
@@ -221,7 +314,7 @@ def build_faculty_doc(course_text: str, ref_text: str, framework: str, course_la
             + ("Strictly align outcomes, assignments, and rubrics to the selected framework (" + framework + ") with an explicit 'Framework Mapping' section." if enforce else "Include a concise mapping section to the selected framework.")
         )},
     ]
-    md = query_bedrock(FACULTY_DOC_PROMPT, messages_for_api, max_tokens=2500)
+    md = query_bedrock(FACULTY_DOC_PROMPT, messages_for_api, max_tokens=25000)
     # Add/strengthen mapping if missing
     if enforce and ("Framework Mapping" not in md and "AACU" not in md and "NACE" not in md):
         md += f"\n\n## Framework Mapping ({framework})\n- Course outcomes → framework competencies\n- Assignments → framework competencies\n- Rubrics → framework indicators\n"
@@ -315,20 +408,20 @@ st.markdown(PRO_STYLE, unsafe_allow_html=True)
 
 # Session defaults
 for k, v in {
+    "messages": [],
     "course_text": "",
     "ref_text": "",
     "faculty_doc": None,
     "faculty_doc_ready": False,
     "show_faculty_doc": False,
     "discipline_mismatch": False,
-    "is_generating": False,  # NEW: controls visibility of prompt starters during generation
+    "is_generating": False,  
 }.items():
     if k not in st.session_state:
         st.session_state[k] = v
 
 # Header
 st.title("EDEN — CSU AI Curriculum Partner")
-
 # Sidebar
 with st.sidebar:
     st.image(str(logo_path), use_container_width=True)
