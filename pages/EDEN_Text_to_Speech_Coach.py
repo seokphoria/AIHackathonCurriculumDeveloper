@@ -50,7 +50,42 @@ st.markdown("""
 .stChatMessage[data-testid="stChatMessageUser"]{background:#f7f8fa;border:1px solid #e5e7eb;border-radius:12px;}
 </style>
 """, unsafe_allow_html=True)
+st.markdown("""
+    <style>
+    /* Global background and text */
+    body, .stApp {
+        background-color: #2e2e2e;
+        color: #ffffff;
+    }
 
+    /* Sidebar */
+    section[data-testid="stSidebar"] {
+        background-color: #3b3b3b;
+        color: #ffffff;
+    }
+
+    /* Buttons */
+    div.stButton > button {
+        background-color: #C50A2C;
+        color: white;
+        border: none;
+        border-radius: 8px;
+    }
+    div.stButton > button:hover {
+        background-color: #ff4b4b;
+        color: #ffffff;
+    }
+
+    /* Chat bubbles */
+    .stChatMessage.user {
+        background-color: #3b3b3b;
+    }
+    .stChatMessage.assistant {
+        background-color: #2e2e2e;
+        border-left: 4px solid #C50A2C;
+    }
+    </style>
+""", unsafe_allow_html=True)
 # --------------------------
 # SESSION
 # --------------------------
