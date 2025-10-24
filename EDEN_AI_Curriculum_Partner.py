@@ -290,6 +290,25 @@ st.markdown("""
         background-color: #2e2e2e;
         border-left: 4px solid #C50A2C;
     }
+            
+    /* Expanders (dropdown containers) */
+    div.streamlit-expanderHeader,
+    details[data-testid="stExpander"] {
+        background-color: #3B3B3B !important;
+        color: #ffffff !important;
+    }
+    div.streamlit-expanderContent {
+        background-color: #2E2E2E !important;
+        color: #ffffff !important;
+    }
+            
+    /* Headers and Footers */
+    header[data-testid="stHeader"],
+    footer[data-testid="stFooter"],
+    div[data-testid="stDecoration"] {
+        background-color: #2e2e2e !important;
+        color: #ffffff !important;
+    }
     </style>
 """, unsafe_allow_html=True)
 st.markdown(PRO_STYLE, unsafe_allow_html=True)
